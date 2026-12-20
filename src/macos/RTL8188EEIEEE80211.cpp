@@ -846,10 +846,10 @@ IOReturn RTL8188EEIEEE80211::start()
 
         RTL8188EE_STAGE("calling hw->ops->start");
         if (_hw->ops && _hw->ops->start) {
-            int ret = _hw->ops->start(_hw);
-            RTL8188EE_STAGE("hw->ops->start returned %d", ret);
-            if (ret != 0) {
-                IOLog("rtl8188ee: hw->ops->start failed: %d\n", ret);
+            int startRet = _hw->ops->start(_hw);
+            RTL8188EE_STAGE("hw->ops->start returned %d", startRet);
+            if (startRet != 0) {
+                IOLog("rtl8188ee: hw->ops->start failed: %d\n", startRet);
             } else {
                 _powered = true;
                 /* TEMPORARY DIAGNOSTIC (2026-08-26) -- see

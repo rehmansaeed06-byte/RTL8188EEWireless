@@ -18,6 +18,21 @@
 #include "../linux/etherdevice.h"
 #include "../linux/slab.h"
 
+/*
+ * Forward declarations for types that appear only as pointer parameters
+ * in function-pointer members below (wiphy.reg_notifier, ieee80211_ops).
+ * Without these, each first mention inside a parameter list declares a
+ * new struct type scoped to that one prototype (clang -Wvisibility),
+ * so the same callback type would not match across translation units.
+ */
+struct regulatory_request;
+struct ieee80211_link_sta;
+struct ieee80211_ampdu_params;
+struct ieee80211_channel_switch;
+struct ieee80211_low_level_stats;
+struct cfg80211_wowlan;
+struct cfg80211_sar_specs;
+
 /* ------------------------------------------------------------------ */
 /*  802.11 frame control / header                                       */
 /* ------------------------------------------------------------------ */

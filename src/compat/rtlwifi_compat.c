@@ -9,7 +9,7 @@
  * rtlwifi's *shared* code (pci.c, core.c, ps.c, base.c) calls into, plus
  * the small set of IOKit-facing bridge points (hw lookup, scan-wait,
  * callback registration) that the rtl8188ee port's compat layer provides.
- * Chip-specific rtl8188ee/* code is untouched real driver source and is
+ * Chip-specific rtl8188ee/<file>.c code is untouched real driver source and is
  * NOT part of this file.
  *
  * Every non-mechanical decision below cites the findings.md section it
@@ -1189,7 +1189,7 @@ const struct rate_control_ops *rtlwifi_get_rate_control_ops(void)
  * - linux/ip.h / linux/udp.h (rtl_is_special_data, base.c): data-layout
  *   task only (two fixed RFC 791/768 header structs, read-only field
  *   access) per Section 47.2 — deferred to whichever compat header
- *   ends up hosting rtlwifi's linux/* shim headers, not this .c file.
+ *   ends up hosting rtlwifi's linux/<header>.h shim headers, not this .c file.
  */
 
 /* ------------------------------------------------------------------ */
@@ -1851,7 +1851,7 @@ struct ieee80211_sta *ieee80211_find_sta(struct ieee80211_vif *vif,
  *
  * rtl8188ee always takes the `use_new_trx_flow == false` branch --
  * confirmed this session: that field (wifi.h:2735) is never set
- * anywhere under rtl8188ee/*.c, so it zero-inits false. Only the
+ * anywhere under rtl8188ee/<file>.c, so it zero-inits false. Only the
  * legacy pdesc-based ring walk is ported here; the newer
  * buffer_desc/rx_desc_buff_remained_cnt path (later 8822B/8821C-class
  * chips) is out of scope for this chip and intentionally not written.
@@ -2084,7 +2084,7 @@ void rtlwifi_log_iqk_lc_state(void)
  * cutting corners here is exactly the class of gap that caused this
  * bug in the first place. rtlpriv->use_new_trx_flow's branch is
  * omitted: confirmed false unconditionally for rtl8188ee (never set
- * under rtl8188ee/*.c, same finding rtlwifi_do_interrupt()'s own
+ * under rtl8188ee/<file>.c, same finding rtlwifi_do_interrupt()'s own
  * docstring already relies on for its own RX-side omission of that
  * flow).
  */

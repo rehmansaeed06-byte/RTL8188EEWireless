@@ -33,8 +33,13 @@ struct bus_type { const char *name; };
 #define module_pci_driver(__pci_driver) \
     module_driver(__pci_driver, pci_register_driver, pci_unregister_driver)
 
+/* linux/usb.h also defines module_usb_driver (and is usually included
+ * first, via wifi.h). Unused by this PCI-only build; guarded so the two
+ * shims don't trigger -Wmacro-redefined. */
+#ifndef module_usb_driver
 #define module_usb_driver(__usb_driver) \
     module_driver(__usb_driver, usb_register, usb_deregister)
+#endif
 
 /*
  * module_init/module_exit — CONFIRMED real, missing entirely (not a

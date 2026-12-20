@@ -3,7 +3,7 @@
  *
  * Companion header for rtlwifi_compat.c. Declares the bridge-layer types
  * this compat shim needs beyond what the existing (rtw88-built)
- * src/compat/linux/* and src/compat/net/mac80211.h already provide.
+ * src/compat/linux/<header>.h and src/compat/net/mac80211.h already provide.
  *
  * Per findings.md Section 47, the rtw88-built compat layer's Linux-API
  * coverage is already broad (net/mac80211.h alone has 252 confirmed
@@ -83,7 +83,7 @@
  * fallthrough; — a C23/recent-kernel pseudo-keyword core.c uses as a
  * bare statement inside switch cases (real usage: `fallthrough;` on its
  * own line, no arguments). Not a real identifier or function — just a
- * marker for "no break here, this is intentional." No compat/linux/*.h
+ * marker for "no break here, this is intentional." No compat/linux/<header>.h
  * previously defined it, so it errored as an unknown identifier. A
  * no-op statement macro is the correct compat shim (matches upstream
  * Linux's own <linux/compiler_attributes.h> fallback definition when
@@ -92,6 +92,13 @@
 #ifndef fallthrough
 #define fallthrough do {} while (0)
 #endif
+
+/* Forward declaration: real rtlwifi wifi.h (and btcoexist headers) use
+ * `struct seq_file *` in debugfs callback prototypes without including
+ * <linux/seq_file.h>. Declaring it here, at file scope, keeps those
+ * prototypes referring to one shared type (clang -Wvisibility). The
+ * full definition stays in linux/seq_file.h. */
+struct seq_file;
 
 #include "net/mac80211.h"   /* existing rtw88-built shim; provides
                                 struct ieee80211_hw, struct wiphy,
@@ -356,7 +363,7 @@ void rtlwifi_force_wifi_only(void);
  * rtlwifi_be_tx_avail() — real equivalent of the BE-ring free-slot
  * count RTL8188EEPCIDevice.cpp uses for TX backpressure. rtl8188ee's
  * hal_ops has no get_available_desc implementation (real rtl_hal_ops
- * member exists at wifi.h:2264, but grep against rtl8188ee/*.c for it
+ * member exists at wifi.h:2264, but grep against rtl8188ee/<file>.c for it
  * returns zero hits), so this uses the real mechanism rtlwifi itself
  * falls back to internally: struct rtl8192_tx_ring's own entries/
  * queue fields (pci.h:128-137), read the same way

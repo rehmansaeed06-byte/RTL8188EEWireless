@@ -29,6 +29,11 @@ static mbuf_t rtl8188ee_make_packet_mbuf(const void *src, uint32_t len);
 extern "C" {
 #include "../compat/rtlwifi_compat.h"
 
+/* Per-packet [rxdatadiag]/[txdatadiag] logging.  It was added for low-rate
+ * ping debugging; under real traffic it runs IOLog() for every single frame,
+ * which floods the kernel log and slows the data path to a crawl. */
+static const bool kVerboseDiag = false;
+
 /* PCI probe/remove — real rtlwifi entry points, confirmed via direct
  * source read (findings.md Section 49.2, Section 40.11.3): declared in
  * pci.c, registered as rtl88ee_driver's .probe/.remove. Note the real
@@ -1469,7 +1474,7 @@ void RTL8188EEIEEE80211::deliverDataFrame(struct sk_buff *skb)
      * through (QoS-reordered or immediate). Logs unconditionally; real
      * data-plane RX volume during a ping test is low enough this can't
      * flood the ring buffer. Strip once root cause found. */
-    {
+    if (kVerboseDiag) {
         bool prot = ieee80211_has_protected(hdr->frame_control);
         uint16_t rawfc = le16_to_cpu(hdr->frame_control);
         IOLog("rtl8188ee: [rxdatadiag] fc=0x%04x protected=%d hdrlen=%u len=%u "
@@ -2942,7 +2947,8 @@ void RTL8188EEIEEE80211::sendAddbaRequest(uint8_t tid)
 }
 
 void RTL8188EEIEEE80211::sendAddbaResponse(uint8_t tid, uint8_t dialog,
-                                       uint16_t req_param, uint16_t ba_timeout)
+                                       uint16_t req_param, uint16_t ba_timeout,
+                                       uint16_t status)
 {
     uint8_t f[24 + 9] = {};
     struct ieee80211_hdr_3addr *h = (struct ieee80211_hdr_3addr *)f;
@@ -2957,7 +2963,7 @@ void RTL8188EEIEEE80211::sendAddbaResponse(uint8_t tid, uint8_t dialog,
     b[0] = WLAN_CATEGORY_BACK;
     b[1] = WLAN_ACTION_ADDBA_RESP;
     b[2] = dialog;
-    b[3] = 0; b[4] = 0;   /* Status Code = 0 (success) */
+    b[3] = (uint8_t)(status & 0xff); b[4] = (uint8_t)(status >> 8);  /* 0 = success, 37 = declined */
     /* Echo the requester's A-MSDU bit; force immediate policy and our TID. */
     uint16_t param = (uint16_t)((unsigned)(req_param & 0x0001u) |
                                 (1u << 1) |
@@ -2983,8 +2989,15 @@ bool RTL8188EEIEEE80211::htAllowed() const
     return true;
 }
 
+/* Stability switch: A-MPDU aggregation (both directions) is where the
+ * "works for a few seconds then RX stalls under load" problem shows up.
+ * With it off, the AP sends ordinary unaggregated frames: a bit slower,
+ * but no BlockAck reorder buffer in the path. */
+static const bool kDisableAmpdu = true;
+
 void RTL8188EEIEEE80211::startTxAggregation()
 {
+    if (kDisableAmpdu) return;
     if (_txBaActive) return;
     if (!htAllowed()) return;
     if (!_sta || !_sta->deflink.ht_cap.ht_supported) return;
@@ -3007,6 +3020,11 @@ void RTL8188EEIEEE80211::handleBackAction(const uint8_t *b, uint32_t len)
         uint8_t  tid       = (uint8_t)((req_param >> 2) & 0xf);
         uint16_t bufsz     = (uint16_t)((req_param >> 6) & 0x3ff);
         uint16_t ssn       = (uint16_t)(ssc >> 4);
+        if (kDisableAmpdu) {
+            sendAddbaResponse(tid, dialog, req_param, ba_to, 37);
+            IOLog("rtl8188ee: [noampdu] RX ADDBA request (tid=%u) declined\n", tid);
+            break;
+        }
         rxBaSetup(tid, ssn, bufsz);
         sendAddbaResponse(tid, dialog, req_param, ba_to);
         IOLog("rtl8188ee: RX ADDBA request (tid=%u ssn=%u buf=%u) — accepted, "
@@ -3250,13 +3268,15 @@ bool RTL8188EEIEEE80211::txDataFrame(mbuf_t m)
      * unconditionally per outbound data frame -- pings are low-rate
      * (~1/sec) so this can't flood the ring buffer the way earlier
      * unconditional diagnostics could have. Strip once root cause found. */
-    IOLog("rtl8188ee: [txdatadiag] ethertype=0x%04x qos=%d protected=%d "
-          "hw_key=%p cipher=0x%x keyidx=%d framelen=%u paylen=%u "
-          "sn=%u dst=%02x:%02x:%02x:%02x:%02x:%02x\n",
-          ethertype, qos, protected_frame, (void *)info->control.hw_key,
-          _ptkConf ? _ptkConf->cipher : 0, _ptkConf ? _ptkConf->keyidx : -1,
-          framelen, paylen, (le16_to_cpu(h->seq_ctrl) >> 4),
-          eh[0], eh[1], eh[2], eh[3], eh[4], eh[5]);
+    if (kVerboseDiag) {
+        IOLog("rtl8188ee: [txdatadiag] ethertype=0x%04x qos=%d protected=%d "
+              "hw_key=%p cipher=0x%x keyidx=%d framelen=%u paylen=%u "
+              "sn=%u dst=%02x:%02x:%02x:%02x:%02x:%02x\n",
+              ethertype, qos, protected_frame, (void *)info->control.hw_key,
+              _ptkConf ? _ptkConf->cipher : 0, _ptkConf ? _ptkConf->keyidx : -1,
+              framelen, paylen, (le16_to_cpu(h->seq_ctrl) >> 4),
+              eh[0], eh[1], eh[2], eh[3], eh[4], eh[5]);
+    }
 
     _hw->ops->tx(_hw, &ctrl, skb);
     /* findings.md Section 100: tx_byte_count's RX-side counterpart bug.

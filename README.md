@@ -138,18 +138,27 @@ cc tools/ctl_rtl8188ee.c -o ctl_rtl8188ee -framework IOKit -framework CoreFounda
 ```
 RTL8188EEWireless/
 ├── README.md
+├── CLAUDE.md / AGENTS.md      -- guide for contributors and coding agents
 ├── LICENSE
 ├── docs/
-│   └── findings.md          -- detailed session-by-session debugging log
+│   ├── ARCHITECTURE.md        -- layers, startup, IRQ/RX/TX paths, threading, ABI
+│   ├── FINDINGS_INDEX.md      -- topic map + current status of findings.md
+│   └── findings.md            -- detailed session-by-session debugging log
 ├── src/
-│   ├── macos/                -- IOKit wrapper (IOEthernetController subclass,
-│   │                            user client, kext entry point)
+│   ├── macos/                 -- IOKit wrapper (IOEthernetController subclass,
+│   │                             802.11 state machine, user client)
 │   ├── compat/                -- Linux-kernel-API compatibility shims
 │   └── rtlwifi/               -- vendored, unmodified upstream Linux driver
 ├── firmware/                  -- RTL8188EE firmware blob
 ├── tools/                     -- CLI test tool + firmware blob generator
+├── MacKernelSDK/              -- git submodule (kernel headers + libkmod)
 └── build/                     -- build output (gitignored)
 ```
+
+Each `src/` subdirectory has its own README. If you're picking this
+project up, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first, then
+the "Current state" table in
+[docs/FINDINGS_INDEX.md](docs/FINDINGS_INDEX.md).
 
 ## Why vendor the Linux driver instead of reimplementing it?
 

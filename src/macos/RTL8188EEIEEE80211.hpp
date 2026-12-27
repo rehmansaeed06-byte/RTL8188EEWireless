@@ -145,7 +145,7 @@ private:
     void      startTxAggregation();
     void      sendAddbaRequest(uint8_t tid);
     void      sendAddbaResponse(uint8_t tid, uint8_t dialog,
-                                uint16_t req_param, uint16_t ba_timeout);
+                                uint16_t req_param, uint16_t ba_timeout, uint16_t status = 0);
     void      handleBackAction(const uint8_t *b, uint32_t len);
 
     /* RX A-MPDU reorder + delivery */

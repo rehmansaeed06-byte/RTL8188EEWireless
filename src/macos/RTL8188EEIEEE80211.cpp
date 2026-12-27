@@ -1522,8 +1522,12 @@ void RTL8188EEIEEE80211::deliverDataFrame(struct sk_buff *skb)
     uint16_t ethertype = 0;
     if (llc[0] == 0xAA && llc[1] == 0xAA && llc[2] == 0x03) {
         ethertype = (uint16_t)((llc[6] << 8) | llc[7]);
-        /* Check for EAPOL during handshake (never aggregated). */
-        if (ethertype == ETH_P_PAE && _state == RTL8188EE_STATE_HANDSHAKING) {
+        /* EAPOL is consumed by the MLME both during the handshake and once
+         * connected: the AP may retransmit M3 if it never received our M4
+         * (see handleEAPOL()). Never aggregated. */
+        if (ethertype == ETH_P_PAE &&
+            (_state == RTL8188EE_STATE_HANDSHAKING ||
+             _state == RTL8188EE_STATE_CONNECTED)) {
             handleEAPOL(llc + 8, skb->len - payload_off - 8);
             kfree_skb(skb);
             return;
@@ -2747,6 +2751,34 @@ void RTL8188EEIEEE80211::handleEAPOL(const uint8_t *data, uint32_t len)
 
     IOLog("rtl8188ee: EAPOL key_info=0x%04x key_data_len=%u M1=%d M3=%d\n",
           key_info, key_data_len, is_m1, is_m3);
+
+    /* Already connected: an EAPOL-Key from the AP here means it is
+     * retransmitting part of the 4-way handshake. Observed on hardware:
+     * after we go CONNECTED, the AP keeps re-sending a ~193-byte
+     * unencrypted M3 every ~3 s, drops our encrypted traffic (DHCP never
+     * completes), and finally disassociates with reason 2 -- i.e. it never
+     * received (or never accepted) our M4. Previously these frames were
+     * not handled at all once CONNECTED.
+     *
+     * Answer a retransmitted M3 by re-sending M4 WITHOUT reinstalling the
+     * PTK/GTK: reinstalling would reset the CCMP packet number, which is
+     * the KRACK key-reinstallation flaw. The M3 must carry a valid MIC and
+     * a replay counter strictly greater than the last one we accepted
+     * (IEEE 802.11 12.7.2); the counter is big-endian, so memcmp orders it.
+     * Anything else (e.g. a fresh M1 or a group-key message) is logged
+     * only. */
+    if (_state == RTL8188EE_STATE_CONNECTED) {
+        if (is_m3 && memcmp(data + 9, _replayCtr, 8) > 0 &&
+            eapol_mic_ok(_ptk, data, eapol_len)) {
+            IOLog("rtl8188ee: [m3retry] AP re-sent M3 while connected - re-sending M4\n");
+            memcpy(_replayCtr, data + 9, 8);
+            sendEAPOLKey(4, _replayCtr, false, false, true);
+        } else {
+            IOLog("rtl8188ee: [m3retry] EAPOL while connected ignored "
+                  "(M1=%d M3=%d key_info=0x%04x)\n", is_m1, is_m3, key_info);
+        }
+        return;
+    }
 
     if (is_m1) {
         memcpy(_anonce, data + 17, 32);
